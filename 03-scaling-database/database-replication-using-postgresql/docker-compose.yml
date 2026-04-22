@@ -1,0 +1,87 @@
+services:
+  master:
+    image: postgres:16
+    container_name: pg-master
+    hostname: master
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    volumes:
+      - master-data:/var/lib/postgresql/data
+      - ./init-master.sql:/docker-entrypoint-initdb.d/init-master.sql:ro
+      - ./pg_hba.master.conf:/etc/postgresql/pg_hba.conf:ro
+    command:
+      - postgres
+      - -c
+      - wal_level=replica
+      - -c
+      - max_wal_senders=10
+      - -c
+      - max_replication_slots=10
+      - -c
+      - wal_keep_size=1GB
+      - -c
+      - listen_addresses=*
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+    networks:
+      - pg-net
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  replica-0:
+    image: postgres:16
+    container_name: pg-replica-0
+    hostname: replica-0
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      REPLICATOR_PASSWORD: replicator-pass
+      REPLICA_SLOT_NAME: replica0
+    volumes:
+      - replica0-data:/var/lib/postgresql/data
+      - ./replica-entrypoint.sh:/replica-entrypoint.sh:ro
+    entrypoint: ["bash", "/replica-entrypoint.sh"]
+    command: ["postgres"]
+    depends_on:
+      master:
+        condition: service_healthy
+    networks:
+      - pg-net
+    ports:
+      - "5433:5432"
+
+  replica-1:
+    image: postgres:16
+    container_name: pg-replica-1
+    hostname: replica-1
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      REPLICATOR_PASSWORD: replicator-pass
+      REPLICA_SLOT_NAME: replica1
+    volumes:
+      - replica1-data:/var/lib/postgresql/data
+      - ./replica-entrypoint.sh:/replica-entrypoint.sh:ro
+    entrypoint: ["bash", "/replica-entrypoint.sh"]
+    command: ["postgres"]
+    depends_on:
+      master:
+        condition: service_healthy
+    networks:
+      - pg-net
+    ports:
+      - "5434:5432"
+
+networks:
+  pg-net:
+    driver: bridge
+
+volumes:
+  master-data:
+  replica0-data:
+  replica1-data:
